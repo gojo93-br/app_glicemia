@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<!-- CONFIGURAÇÕES PWA E MOBILE -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2a0e36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gabriel App">
+<meta name="description" content="Monitoramento Glicêmico Familiar">
+
+<!-- PWA MANIFEST (Simulado via Link - Recomenda-se criar um arquivo manifest.json real) -->
+<link rel="manifest" href="manifest.json"> 
+<link rel="apple-touch-icon" href="https://picsum.photos/seed/gabrielapp/192/192">
+
+<!-- Fontes e Bibliotecas -->
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
+
+<title>Gabriel App</title>
+
+<style>
+:root {
+    /* Paleta Moderna Neon Glass */
+    --bg-deep: #110520;
+    --bg-surface: rgba(30, 5, 40, 0.6);
+    --glass-border: 1px solid rgba(255, 255, 255, 0.08);
+    --glass-highlight: 1px solid rgba(255, 255, 255, 0.15);
+    
+    --primary: #ff4081;     /* Rosa Neon */
+    --primary-dim: rgba(255, 64, 129, 0.15);
+    --accent: #d500f9;      /* Roxo Elétrico */
+    --accent-dim: rgba(213, 0, 249, 0.15);
+    
+    --success: #00e676;     /* Verde Matrix */
+    --danger: #ff1744;      /* Vermelho Laser */
+    --warning: #ffea00;     /* Amarelo Neon */
+    
+    --text-main: #ffffff;
+    --text-secondary: #b39ddb;
+    
+    --shadow-soft: 0 10px 40px -10px rgba(0,0,0,0.5);
+    --shadow-glow: 0 0 20px rgba(213, 0, 249, 0.2);
+    
+    --nav-height: 80px;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Quicksand', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none; /* Sensação de App Nativo */
+}
+
+/* --- CORPO E FUNDO --- */
+body {
+    background-color: var(--bg-deep);
+    color: var(--text-main);
+    min-height: 100vh;
+    overflow-x: hidden;
+    /* Fundo Abstrato Moderno */
+    background-image: 
+        radial-gradient(circle at 0% 0%, rgba(255, 64, 129, 0.15), transparent 40%),
+        radial-gradient(circle at 100% 100%, rgba(74, 20, 140, 0.2), transparent 40%),
+        linear-gradient(to bottom, rgba(17, 5, 32, 0.8), rgba(17, 5, 32, 1));
+    background-attachment: fixed;
+}
+
+/* Container Centralizado para PC / Cheio para Celular */
+.app-container {
+    max-width: 800px; /* Limite para PC */
+    margin: 0 auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    padding-bottom: calc(var(--nav-height) + 20px); /* Espaço para a barra de navegação */
+    border-left: var(--glass-border);
+    border-right: var(--glass-border);
+    background: rgba(0,0,0,0.2);
+    backdrop-filter: blur(10px);
+}
+
+/* --- DECORAÇÃO DE FUNDO (ORBES) --- */
+.orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    z-index: -1;
+    opacity: 0.4;
+    pointer-events: none;
+}
+.orb-1 { top: -10%; left: -10%; width: 400px; height: 400px; background: var(--primary); animation: float 20s infinite alternate; }
+.orb-2 { bottom: -10%; right: -10%; width: 350px; height: 350px; background: var(--accent); animation: float 25s infinite alternate-reverse; }
+
+@keyframes float {
+    0% { transform: translate(0, 0); }
+    100% { transform: translate(50px, 50px); }
+}
+
+/* --- COMPONENTES UI --- */
+.glass-panel {
+    background: var(--bg-surface);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-radius: 24px;
+    border: var(--glass-border);
+    box-shadow: var(--shadow-soft);
+    padding: 20px;
+    margin-bottom: 20px;
+    transition: transform 0.2s;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    border: none;
+    width: 100%;
+    padding: 16px;
+    border-radius: 16px;
+    color: white;
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    box-shadow: 0 8px 20px rgba(213, 0, 249, 0.4);
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+}
+.btn-primary:active { transform: scale(0.98); }
+
+/* --- LOGIN SCREEN --- */
+#login-screen {
+    position: fixed;
+    inset: 0;
+    background: var(--bg-deep);
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 30px;
+    background-image: radial-gradient(circle at center, var(--accent-dim), transparent 70%);
+}
+.login-content {
+    width: 100%;
+    max-width: 400px;
+    text-align: center;
+}
+.login-logo { font-size: 4rem; margin-bottom: 20px; animation: bounce 2s infinite; display: inline-block; filter: drop-shadow(0 0 15px var(--primary)); }
+.input-field {
+    width: 100%;
+    padding: 18px;
+    margin-bottom: 15px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    color: white;
+    font-size: 1rem;
+    transition: all 0.3s;
+    user-select: text; /* Permitir seleção no login */
+}
+.input-field:focus {
+    background: rgba(255,255,255,0.1);
+    border-color: var(--primary);
+    box-shadow: 0 0 15px var(--primary-dim);
+    outline: none;
+}
+
+/* --- CABEÇALHO DO APP --- */
+.app-header {
+    padding: 20px 25px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    /* Gradiente sutil para texto no topo */
+    background: linear-gradient(to bottom, var(--bg-deep), transparent);
+}
+.user-info h1 { font-size: 1.4rem; font-weight: 700; }
+.user-info span { color: var(--primary); }
+.doctor-link {
+    padding: 8px 16px;
+    border-radius: 20px;
+    background: rgba(255,255,255,0.1);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    text-decoration: none;
+    backdrop-filter: blur(5px);
+    border: 1px solid rgba(255,255,255,0.05);
+    transition: all 0.2s;
+}
+.doctor-link:hover { background: var(--primary); color: white; }
+
+/* --- CONTEÚDO DAS ABAS --- */
+.tab-view { display: none; animation: fadeIn 0.4s ease-out; }
+.tab-view.active { display: block; }
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- DASHBOARD (ABA 1) --- */
+.big-value-card {
+    text-align: center;
+    padding: 30px 20px;
+    background: linear-gradient(145deg, rgba(255, 64, 129, 0.2), rgba(0,0,0,0.2));
+    border: 1px solid rgba(255, 64, 129, 0.3);
+}
+.trend-indicator { font-size: 3rem; margin: 10px 0; filter: drop-shadow(0 0 10px white); }
+.current-glucose { 
+    font-size: 5.5rem; 
+    font-weight: 800; 
+    line-height: 1; 
+    margin: 10px 0; 
+    text-shadow: 0 0 30px rgba(255,255,255,0.1);
+}
+.glucose-status {
+    display: inline-block;
+    padding: 6px 20px;
+    border-radius: 20px;
+    background: rgba(255,255,255,0.1);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+/* --- TABELA (ABA 3) --- */
+.month-select {
+    background: rgba(0,0,0,0.3);
+    color: white;
+    border: 1px solid rgba(255,255,255,0.1);
+    padding: 10px 20px;
+    border-radius: 12px;
+    outline: none;
+    font-family: 'Quicksand';
+    font-weight: 600;
+}
+.table-scroll {
+    overflow-x: auto;
+    border-radius: 16px;
+    -webkit-overflow-scrolling: touch; /* Scroll suave iOS */
+}
+table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 600px; }
+th {
+    background: rgba(255,255,255,0.05);
+    color: var(--text-secondary);
+    padding: 15px 10px;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    position: sticky;
+    top: 0;
+    backdrop-filter: blur(10px);
+    font-weight: 700;
+}
+td { padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+td input {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.1);
+    color: white;
+    width: 100%;
+    text-align: center;
+    padding: 8px;
+    border-radius: 8px;
+    font-size: 1rem;
+    user-select: text;
+}
+td input:focus { background: rgba(255,255,255,0.1); border-color: var(--primary); outline: none; }
+.bg-high { background: rgba(255, 23, 68, 0.15); }
+.bg-low { background: rgba(255, 234, 0, 0.15); }
+.bg-ok { background: rgba(0, 230, 118, 0.15); }
+
+/* --- PICOS & PIZZA (ABA 2) --- */
+.stats-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+}
+.pie-wrapper {
+    position: relative;
+    width: 240px;
+    height: 240px;
+    margin: 0 auto;
+}
+.pie-center {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+}
+.pie-total { font-size: 2.5rem; font-weight: 800; display: block; line-height: 1; }
+.pie-label { font-size: 0.7rem; color: var(--text-secondary); text-transform: uppercase; }
+
+.chart-box {
+    height: 250px;
+    width: 100%;
+}
+
+/* --- BARRA DE NAVEGAÇÃO INFERIOR (BOTTOM BAR) --- */
+.bottom-nav {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 40px);
+    max-width: 760px;
+    height: 70px;
+    background: rgba(30, 10, 45, 0.85);
+    backdrop-filter: blur(25px);
+    -webkit-backdrop-filter: blur(25px);
+    border-radius: 35px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    z-index: 1000;
+    padding: 0 10px;
+}
+
+.nav-item {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    color: var(--text-secondary);
+    background: none;
+    border: none;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    position: relative;
+}
+
+.nav-item svg {
+    width: 24px;
+    height: 24px;
+    margin-bottom: 4px;
+    fill: currentColor;
+    transition: transform 0.3s;
+}
+
+.nav-item span {
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+/* Estado Ativo do Nav */
+.nav-item.active {
+    color: var(--primary);
+    transform: translateY(-5px);
+}
+.nav-item.active svg {
+    filter: drop-shadow(0 0 8px var(--primary));
+    transform: scale(1.1);
+}
+
+/* Indicador Glowing (bolinha abaixo) */
+.nav-item.active::after {
+    content: '';
+    position: absolute;
+    bottom: 12px;
+    width: 4px;
+    height: 4px;
+    background: var(--primary);
+    border-radius: 50%;
+    box-shadow: 0 0 10px var(--primary);
+}
+
+@keyframes bounce { 0%, 20%, 50%, 80%, 100% {transform: translateY(0);} 40% {transform: translateY(-15px);} 60% {transform: translateY(-7px);} }
+
+</style>
+</head>
+<body>
+
+<!-- DECORAÇÃO -->
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<!-- LOGIN SCREEN -->
+<div id="login-screen">
+    <div class="login-content">
+        <div class="login-logo">💜</div>
+        <h2 style="font-size:1.8rem; margin-bottom:5px;">Gabriel Família</h2>
+        <p style="color:var(--text-secondary); margin-bottom:30px;">Seu aplicativo de saúde</p>
+        
+        <input type="text" id="user" class="input-field" placeholder="Usuário" autocomplete="off">
+        <input type="password" id="pass" class="input-field" placeholder="Senha" autocomplete="off">
+        <button class="btn-primary" onclick="app.login()">Acessar 💕</button>
+    </div>
+</div>
+
+<!-- CONTAINER PRINCIPAL DO APP -->
+<div class="app-container" id="app" style="display: none;">
+    
+    <!-- CABEÇALHO SUPERIOR -->
+    <header class="app-header">
+        <div class="user-info">
+            <h1>Olá, <span>Família</span> 👋</h1>
+        </div>
+        <a href="medico.html" class="doctor-link">Médico 👨‍⚕️</a>
+    </header>
+
+    <!-- ABA 1: DASHBOARD -->
+    <section id="view-home" class="tab-view active" style="padding: 0 20px;">
+        
+        <!-- CARD DE VALOR ATUAL -->
+        <div class="glass-panel big-value-card">
+            <div class="trend-indicator" id="main-arrow">➖</div>
+            <div class="current-glucose" id="main-val">---</div>
+            <div class="glucose-status" id="main-status">Aguardando...</div>
+        </div>
+
+        <!-- MINI GRAFICO DE TENDÊNCIA -->
+        <div class="glass-panel" style="padding: 15px;">
+            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                <span style="font-size:0.8rem; color:var(--text-secondary);">Tendência Recente</span>
+                <span style="font-size:0.8rem; color:var(--text-secondary);">Base: 100</span>
+            </div>
+            <div style="height:80px; width:100%;">
+                <canvas id="miniChart"></canvas>
+            </div>
+        </div>
+
+        <!-- GRAFICO MENSAL -->
+        <div class="glass-panel">
+            <h3 style="margin-bottom:15px; font-size:1rem;">Histórico Mensal</h3>
+            <div style="height:250px;">
+                <canvas id="monthlyChart"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <!-- ABA 2: ANÁLISE (PICOS E PIZZA) -->
+    <section id="view-stats" class="tab-view" style="padding: 0 20px;">
+        <div class="glass-panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+                <h3>Análise Visual</h3>
+                <select id="stats-month" class="month-select" onchange="app.changeMonthStats(this.value)" style="font-size:0.8rem; padding:5px 10px;">
+                    <!-- Pop via JS -->
+                </select>
+            </div>
+
+            <!-- GRAFICO PIZZA -->
+            <div class="pie-wrapper">
+                <canvas id="pieChart"></canvas>
+                <div class="pie-center">
+                    <span class="pie-total" id="pie-total">0</span>
+                    <span class="pie-label">Testes</span>
+                </div>
+            </div>
+            
+            <div style="display:flex; justify-content:center; gap:20px; margin:20px 0;">
+                <div style="display:flex; align-items:center; gap:5px; font-size:0.8rem;"><div style="width:8px;height:8px;background:var(--success);border-radius:50%;box-shadow:0 0 5px var(--success)"></div>Meta</div>
+                <div style="display:flex; align-items:center; gap:5px; font-size:0.8rem;"><div style="width:8px;height:8px;background:var(--danger);border-radius:50%;box-shadow:0 0 5px var(--danger)"></div>Alta</div>
+                <div style="display:flex; align-items:center; gap:5px; font-size:0.8rem;"><div style="width:8px;height:8px;background:var(--warning);border-radius:50%;box-shadow:0 0 5px var(--warning)"></div>Baixa</div>
+            </div>
+
+            <!-- GRAFICO PICOS (LINHA) -->
+            <div style="border-top:1px solid rgba(255,255,255,0.05); margin:10px 0;"></div>
+            <h4 style="text-align:center; font-size:0.9rem; margin-bottom:15px; color:var(--text-main);">Linha dos Picos</h4>
+            <div class="chart-box">
+                <canvas id="peaksChart"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <!-- ABA 3: REGISTRO (TABELA) -->
+    <section id="view-data" class="tab-view" style="padding: 0 20px;">
+        <div class="glass-panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+                <h3>Mapa Glicêmico</h3>
+                <select id="data-month" class="month-select" onchange="app.changeMonthData(this.value)">
+                    <option value="Janeiro">Janeiro</option>
+                    <option value="Fevereiro">Fevereiro</option>
+                    <option value="Março">Março</option>
+                    <option value="Abril">Abril</option>
+                    <option value="Maio">Maio</option>
+                    <option value="Junho">Junho</option>
+                    <option value="Julho">Julho</option>
+                    <option value="Agosto">Agosto</option>
+                    <option value="Setembro">Setembro</option>
+                    <option value="Outubro">Outubro</option>
+                    <option value="Novembro">Novembro</option>
+                    <option value="Dezembro">Dezembro</option>
+                </select>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="border-radius:12px 0 0 0;">Dia</th>
+                            <th>Jejum</th>
+                            <th>Pré</th>
+                            <th>Pós</th>
+                            <th>Pré J</th>
+                            <th>Pós J</th>
+                            <th>Dormir</th>
+                        </tr>
+                    </thead>
+                    <tbody id="data-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- BARRA DE NAVEGAÇÃO INFERIOR -->
+    <nav class="bottom-nav">
+        <button class="nav-item active" onclick="app.navTo('home', this)">
+            <!-- Ícone Home -->
+            <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+            <span>Início</span>
+        </button>
+        <button class="nav-item" onclick="app.navTo('stats', this)">
+            <!-- Ícone Chart/Stats -->
+            <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
+            <span>Picos</span>
+        </button>
+        <button class="nav-item" onclick="app.navTo('data', this)">
+            <!-- Ícone Table/Edit -->
+            <svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+            <span>Editar</span>
+        </button>
+    </nav>
+
+</div>
+
+<script>
+// --- FIREBASE CONFIG ---
+const firebaseConfig = {
+    apiKey: "AIzaSyC1WcpeHaGqx03uzXatDUuhM_kE4D1edws",
+    authDomain: "appglicemia-4c11b.firebaseapp.com",
+    databaseURL: "https://appglicemia-4c11b-default-rtdb.firebaseio.com",
+    projectId: "appglicemia-4c11b",
+    storageBucket: "appglicemia-4c11b.appspot.com",
+    messagingSenderId: "764199745145",
+    appId: "1:764199745145:web:787228f6e5234e2fb986a8"
+};
+
+if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+const dbRef = firebase.database().ref('glicemia_data');
+
+// --- LÓGICA DO APP ---
+const app = {
+    currentMonth: "Janeiro",
+    charts: {},
+    db: {},
+
+    init: function() {
+        // Listener de dados
+        dbRef.on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                this.db = data;
+                this.renderTable();
+                this.updateDashboard();
+                this.updateStatsCharts();
+            } else {
+                this.createEmptyDB();
+            }
+        });
+
+        // Configurar mês atual
+        this.setupMonths();
+        
+        // Inicializar gráficos
+        this.initCharts();
+    },
+
+    createEmptyDB: function() {
+        const months = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+        months.forEach(m => {
+            this.db[m] = {};
+            for (let i=1; i<=31; i++) {
+                this.db[m][i] = { j:'', pa:'', pda:'', pj:'', pdj:'', d:'' };
+            }
+        });
+        dbRef.set(this.db);
+    },
+
+    setupMonths: function() {
+        const d = new Date();
+        const currentName = d.toLocaleString('pt-BR', { month: 'long' });
+        const formatted = currentName.charAt(0).toUpperCase() + currentName.slice(1);
+        this.currentMonth = formatted;
+        
+        // Popula selects
+        ['data-month', 'stats-month'].forEach(id => {
+            const sel = document.getElementById(id);
+            if(sel) sel.value = formatted;
+        });
+    },
+
+    login: function() {
+        const u = document.getElementById('user').value.trim();
+        const p = document.getElementById('pass').value.trim();
+        if (u === "Gabriel" && p === "220617") {
+            sessionStorage.setItem('isLoggedIn', 'true');
+            document.getElementById('login-screen').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('app').style.display = 'flex';
+                this.init();
+            }, 500);
+        } else {
+            alert("Acesso negado.");
+        }
+    },
+
+    navTo: function(viewId, btn) {
+        // Atualiza UI Botões
+        document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        // Troca Views
+        document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+        document.getElementById(`view-${viewId}`).classList.add('active');
+
+        // Redimensiona gráficos ao trocar
+        setTimeout(() => {
+            Object.values(this.charts).forEach(c => c && c.resize());
+        }, 100);
+    },
+
+    changeMonthData: function(val) {
+        this.currentMonth = val;
+        this.renderTable();
+        this.updateDashboard();
+    },
+    
+    changeMonthStats: function(val) {
+        this.currentMonth = val;
+        this.updateStatsCharts();
+    },
+
+    renderTable: function() {
+        const tbody = document.getElementById('data-table-body');
+        if(!tbody) return;
+        tbody.innerHTML = '';
+        const data = this.db[this.currentMonth] || {};
+        
+        for (let i=1; i<=31; i++) {
+            const dayData = data[i] || { j:'', pa:'', pda:'', pj:'', pdj:'', d:'' };
+            const tr = document.createElement('tr');
+            
+            // Dia
+            const tdDia = document.createElement('td');
+            tdDia.innerHTML = `<span style="font-weight:bold; color:var(--primary)">${i}</span>`;
+            tr.appendChild(tdDia);
+
+            // Campos
+            ['j', 'pa', 'pda', 'pj', 'pdj', 'd'].forEach(field => {
+                const td = document.createElement('td');
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.value = dayData[field];
+                
+                // Estilo condicional
+                this.applyInputStyle(input, dayData[field]);
+                
+                input.addEventListener('input', (e) => {
+                    dayData[field] = e.target.value;
+                    this.applyInputStyle(input, e.target.value);
+                    dbRef.set(this.db);
+                    this.updateDashboard();
+                    this.updateStatsCharts();
+                });
+                td.appendChild(input);
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        }
+    },
+
+    applyInputStyle: function(input, val) {
+        const num = parseInt(val);
+        input.parentElement.className = '';
+        if(isNaN(num) || val === '') return;
+        if(num < 70) input.parentElement.classList.add('bg-low');
+        else if(num > 140) input.parentElement.classList.add('bg-high');
+        else input.parentElement.classList.add('bg-ok');
+    },
+
+    getLastVal: function() {
+        const data = this.db[this.currentMonth] || {};
+        for(let i=31; i>=1; i--) {
+            const d = data[i];
+            if(d) {
+                const vals = Object.values(d).filter(v => v !== '').map(Number);
+                if(vals.length > 0) return vals[vals.length-1];
+            }
+        }
+        return null;
+    },
+
+    getRawValues: function() {
+        const vals = [];
+        const data = this.db[this.currentMonth] || {};
+        for(let i=1; i<=31; i++) {
+            const d = data[i];
+            if(d) Object.values(d).forEach(v => {
+                if(v !== '') vals.push(parseInt(v));
+            });
+        }
+        return vals;
+    },
+
+    updateDashboard: function() {
+        const val = this.getLastVal();
+        const mainVal = document.getElementById('main-val');
+        const mainArrow = document.getElementById('main-arrow');
+        const mainStatus = document.getElementById('main-status');
+
+        if(!val) {
+            mainVal.innerText = "---";
+            mainArrow.innerText = "➖";
+            mainStatus.innerText = "Sem dados";
+            mainVal.style.color = "var(--text-secondary)";
+            return;
+        }
+
+        mainVal.innerText = val;
+        let color, status;
+        if(val < 70) { color = 'var(--warning)'; status = 'Baixa'; mainArrow.innerText = '⬇️'; }
+        else if(val > 140) { color = 'var(--danger)'; status = 'Alta'; mainArrow.innerText = '⬆️'; }
+        else { color = 'var(--success)'; status = 'Meta'; mainArrow.innerText = '➖'; }
+
+        mainVal.style.color = color;
+        mainStatus.innerText = status;
+        mainStatus.style.color = color;
+        mainVal.style.textShadow = `0 0 20px ${color}`;
+
+        // Atualiza mini gráfico
+        this.charts.mini.data.datasets[0].data = [100, val];
+        this.charts.mini.data.datasets[0].borderColor = color;
+        this.charts.mini.update('none');
+
+        // Atualiza gráfico mensal
+        const labels = [], dataPts = [];
+        const m = this.db[this.currentMonth] || {};
+        for(let i=1; i<=31; i++) {
+            labels.push(i);
+            const day = m[i] || {};
+            const v = Object.values(day).filter(x=>x!=='').map(Number);
+            dataPts.push(v.length ? Math.round(v.reduce((a,b)=>a+b,0)/v.length) : null);
+        }
+        this.charts.monthly.data.labels = labels;
+        this.charts.monthly.data.datasets[0].data = dataPts;
+        this.charts.monthly.update('none');
+    },
+
+    updateStatsCharts: function() {
+        const vals = this.getRawValues();
+        document.getElementById('pie-total').innerText = vals.length;
+
+        let low=0, ok=0, high=0;
+        vals.forEach(v => {
+            if(v<70) low++;
+            else if(v>140) high++;
+            else ok++;
+        });
+
+        // Pizza
+        this.charts.pie.data.datasets[0].data = [ok, high, low];
+        this.charts.pie.update('none');
+
+        // Picos (Linha)
+        this.charts.peaks.data.datasets[0].data = vals;
+        this.charts.peaks.data.labels = vals.map(()=> ''); // Sem labels
+        this.charts.peaks.update('none');
+    },
+
+    initCharts: function() {
+        // Mini Chart
+        this.charts.mini = new Chart(document.getElementById('miniChart'), {
+            type: 'line',
+            data: { labels: ['Base', 'Atual'], datasets: [{ data: [100,100], borderColor: '#fff', borderWidth: 3, pointRadius:0, tension:0.4 }] },
+            options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{enabled:false} }, scales:{x:{display:false}, y:{display:false, min:0, max:200}} }
+        });
+
+        // Monthly Chart
+        const ctxM = document.getElementById('monthlyChart').getContext('2d');
+        const gradM = ctxM.createLinearGradient(0,0,0,300);
+        gradM.addColorStop(0, 'rgba(255, 64, 129, 0.5)');
+        gradM.addColorStop(1, 'rgba(255, 64, 129, 0)');
+        
+        this.charts.monthly = new Chart(ctxM, {
+            type: 'line',
+            data: { labels:[], datasets: [{ label:'Média', data:[], borderColor: '#ff4081', backgroundColor: gradM, fill:true, tension:0.4, pointRadius:2, borderWidth:2 }] },
+            options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false} }, scales:{ y:{grid:{color:'rgba(255,255,255,0.05)'}, ticks:{color:'#b39ddb'}}, x:{grid:{display:false}, ticks:{color:'#b39ddb'}} } }
+        });
+
+        // Pie Chart
+        this.charts.pie = new Chart(document.getElementById('pieChart'), {
+            type: 'doughnut',
+            data: { labels:['Meta','Alta','Baixa'], datasets:[{ data:[], backgroundColor:['var(--success)','var(--danger)','var(--warning)'], borderWidth:0, hoverOffset:10 }] },
+            options: { responsive:true, maintainAspectRatio:false, cutout:'80%', plugins:{ legend:{display:false} } }
+        });
+
+        // Peaks Chart (Linha Estilo Foto)
+        const ctxP = document.getElementById('peaksChart').getContext('2d');
+        const gradP = ctxP.createLinearGradient(0,0,0,300);
+        gradP.addColorStop(0, 'rgba(213, 0, 249, 0.5)');
+        gradP.addColorStop(1, 'rgba(213, 0, 249, 0)');
+
+        this.charts.peaks = new Chart(ctxP, {
+            type: 'line',
+            data: { labels:[], datasets:[{ label:'Picos', data:[], borderColor: '#d500f9', backgroundColor: gradP, borderWidth:3, fill:true, tension:0.4, pointRadius:4, pointBackgroundColor:'#fff', pointBorderColor:'#d500f9' }] },
+            options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{displayColors:false} }, scales:{ y:{min:40, max:300, grid:{color:'rgba(255,255,255,0.05)'}, ticks:{color:'#b39ddb'}}, x:{display:false} } }
+        });
+    }
+};
+
+// Verifica Login Persistente
+if(sessionStorage.getItem('isLoggedIn') === 'true') {
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('app').style.display = 'flex';
+    app.init();
+}
+</script>
+</body>
+</html>
